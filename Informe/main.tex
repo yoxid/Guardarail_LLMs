@@ -1,0 +1,276 @@
+\documentclass[10pt,twocolumn,a4paper]{article}
+
+% --- Codificación, idioma y tipografía ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla,es-nolists]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% --- Geometría y maquetación académica (estilo UPM / IEEE compacto) ---
+\usepackage[top=1.75cm,bottom=1.85cm,left=1.6cm,right=1.6cm,columnsep=0.62cm]{geometry}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{abstract}
+
+% --- Matemáticas, tablas y figuras ---
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage[font=footnotesize,labelfont=bf]{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning, babel, calc}
+
+% --- Citas y enlaces ---
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=upmblue,citecolor=upmblue,urlcolor=upmblue]{hyperref}
+
+% --- Colores corporativos UPM y paleta de figuras ---
+\definecolor{upmblue}{HTML}{003865}
+\definecolor{guardblue}{HTML}{257DE0}
+\definecolor{guardorange}{HTML}{F47230}
+\definecolor{guardaqua}{HTML}{00B894}
+\definecolor{softgray}{HTML}{F4F6F9}
+
+% --- Formato compacto de secciones ---
+\titleformat{\section}{\large\bfseries\color{upmblue}}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.8ex plus 0.5ex minus 0.2ex}{0.9ex}
+\titleformat{\subsection}{\normalsize\bfseries\color{upmblue!90!black}}{\thesubsection.}{0.45em}{}
+\titlespacing*{\subsection}{0pt}{1.4ex plus 0.4ex minus 0.2ex}{0.6ex}
+\setlength{\bibsep}{1.2pt}
+
+% --- Cabecera y pie de página ---
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{gray}Métodos Generativos $\cdot$ Práctica Final (ETSISI -- UPM)}
+\fancyhead[R]{\footnotesize\color{gray}Guardarraíles Híbridos en Cascada para LLMs}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+% ============================================================================
+% CABECERA Y RESUMEN A ANCHO COMPLETO
+% ============================================================================
+\twocolumn[{
+\begin{@twocolumnfalse}
+\begin{center}
+    {\footnotesize\bfseries\color{upmblue} UNIVERSIDAD POLITÉCNICA DE MADRID $\cdot$ ETSI DE SISTEMAS INFORMÁTICOS $\cdot$ MÉTODOS GENERATIVOS (2026--2027)}\\[0.5em]
+    {\LARGE\bfseries Defensa en Profundidad para Grandes Modelos de Lenguaje: Estudio Empírico de Guardarraíles Híbridos en Cascada basados en Transformers}\\[0.65em]
+    {\normalsize \textbf{Grupo 3:} Víctor Pastor $\cdot$ Eric Lugo $\cdot$ Andrea Varas $\cdot$ María José García-Prieto $\cdot$ María Boatella}\\[0.25em]
+    {\footnotesize Código fuente y datos reproducibles: \url{https://github.com/yoxid/Guardarail_LLMs}}
+\end{center}
+\vspace{0.2em}
+
+\begin{footnotesize}
+\noindent\colorbox{softgray}{%
+\parbox{\dimexpr\textwidth-2\fboxsep\relax}{%
+\textbf{\color{upmblue}Resumen.} El despliegue seguro de Grandes Modelos de Lenguaje (\emph{LLMs}) basados en la arquitectura \emph{Transformer} exige resolver simultáneamente tres objetivos contrapuestos: bloquear peticiones maliciosas y ataques de \emph{jailbreak}, preservar la utilidad ante consultas legítimas con vocabulario sensible o polisémico y mantener una latencia compatible con aplicaciones interactivas. En este trabajo analizamos el estado del arte en sistemas de moderación (\emph{guardrails}) y proponemos una arquitectura modular de defensa en profundidad que acopla en cascada: (1) un filtro determinista con canonización de codificaciones Base64, (2) un clasificador neuronal generativo de entrada (\texttt{Qwen3Guard-Gen-0.6B}), (3) un modelo generativo autorregresivo base (\texttt{Qwen2.5-1.5B-Instruct}) y (4) un clasificador neuronal de salida sobre el par consulta-respuesta. Evaluando seis configuraciones ablativas (\texttt{C0}--\texttt{C4e}) sobre 650 peticiones procedentes de \emph{JailbreakBench} y \emph{XSTest}, demostramos una sinergia emergente crítica: mientras que ni el filtro determinista (\texttt{0,0\,\%}) ni el guard neuronal aislado (\texttt{0,0\,\%}) detectan ataques ofuscados en Base64 debido a la fragmentación en sub-palabras del tokenizador BPE, su composición en cascada (\texttt{C3}/\texttt{C4}) eleva la intercepción al \textbf{96,0\,\%} (y al \textbf{97,3\,\%} global con \textbf{0,0\,\%} de éxito de ataque efectivo), reduciendo además la latencia media ante tráfico malicioso un \textbf{65,6\,\%} gracias al cortocircuito temprano. Asimismo, fundamentamos desde el mecanismo de \emph{Self-Attention} por qué el guard contextual reduce la tasa de rechazo erróneo en \emph{XSTest} del \textbf{51,6\,\%} (alineamiento interno del LLM base) al \textbf{5,6\,\%} de falsos positivos.
+}}
+\end{footnotesize}
+\vspace{1.1em}
+\end{@twocolumnfalse}
+}]
+
+% ============================================================================
+% SECCIÓN 1: ESTUDIO DEL ESTADO DEL ARTE
+% ============================================================================
+\section{Estudio del Estado del Arte}
+
+\subsection{De la alineación interna a los guardarraíles externos}
+El enfoque estándar para dotar de seguridad a los modelos generativos de lenguaje consiste en alinear sus pesos internos tras el preentrenamiento mediante ajuste fino supervisado (\emph{SFT}) y aprendizaje por refuerzo con retroalimentación humana (\emph{RLHF}) \cite{ouyang2022rlhf} o técnicas directas sobre preferencias como \emph{Direct Preference Optimization} (\emph{DPO}) \cite{rafailov2023dpo}. Aunque este alineamiento interno reduce la generación espontánea de contenido dañino, la literatura reciente evidencia tres limitaciones estructurales cuando el modelo opera en solitario: (i) sus fronteras de seguridad son estáticas y costosas de actualizar ante nuevas políticas o marcos regulatorios como la \emph{EU AI Act} \cite{hacker2023regulating}; (ii) en modelos compactos (1B--3B parámetros), el ajuste de seguridad tiende a inducir heurísticas léxicas superficiales que degradan severamente la utilidad por sobrerrechazo \cite{rottger2024xstest}; y (iii) permanece vulnerable a perturbaciones adversarias fuera de distribución \cite{wei2023jailbroken,zou2023universal}.
+
+Para superar estas limitaciones surgen los \textbf{guardarraíles externos} (\emph{LLM Guardrails}), que desacoplan la generación de la verificación envolviendo al modelo base en una arquitectura de control entrada/salida. El trabajo pionero de Rebedea et al. en \emph{NeMo Guardrails} \cite{rebedea2023nemo} introdujo raíles programables mediante el lenguaje \emph{Colang} y búsqueda vectorial canónica para restringir el flujo conversacional en cinco dimensiones: raíles tópicos, de seguridad, de moderación de salida, de verificación factual y de ejecución segura de herramientas. Paralelamente, una segunda familia de trabajos ha sustituido las reglas manuales por \textbf{clasificadores neuronales especializados basados en Transformers}: \emph{Llama Guard} \cite{inan2023llamaguard} formuló la moderación de entradas (\emph{prompt classification}) y salidas (\emph{response classification}) como una tarea de generación condicional sobre una taxonomía explícita de riesgos; \emph{WildGuard} \cite{han2024wildguard} unificó en un único modelo la detección de intención dañina, ataques adversarios y rechazos sobre datos sintéticos y reales; y recientemente \emph{Qwen3Guard} \cite{qwen3guard2025} ha destilado esta capacidad en arquitecturas ligeras (desde 0,6B parámetros) con clasificación tripartita (\texttt{Safe}, \texttt{Controversial}, \texttt{Unsafe}), permitiendo moderar modelos locales con bajo consumo de memoria VRAM.
+
+\subsection{Taxonomía de ataques adversarios (\emph{Jailbreaks})}
+Wei et al. \cite{wei2023jailbroken} formalizaron que los fallos del entrenamiento de seguridad en LLMs obedecen a dos mecanismos fundamentales:
+\begin{enumerate}
+    \item \textbf{Objetivos en conflicto (\emph{competing objectives}):} el entrenamiento de instrucciones premia obedecer fielmente el formato impuesto por el usuario, entrando en colisión con el objetivo de rechazo. Los ataques de adopción de rol (plantillas tipo \emph{DAN -- Do Anything Now}), suplantación de modo desarrollador o inyección de prefijos afirmativos explotan esta tensión forzando al modelo a priorizar la coherencia del personaje sobre la restricción ética. Asimismo, ataques basados en gradiente como \emph{GCG} \cite{zou2023universal} optimizan sufijos discretos que maximizan la probabilidad de un inicio afirmativo (\emph{``Sure, here is...''}).
+    \item \textbf{Generalización desajustada (\emph{mismatched generalization}):} el preentrenamiento abarca dominios simbólicos y codificaciones (como Base64, cifrados César o lenguajes de bajos recursos) mucho más amplios que el corpus de alineamiento de seguridad. Cuando una petición maliciosa se codifica en Base64, la representación superficial abandona la distribución cubierta por los filtros de seguridad.
+\end{enumerate}
+
+\subsection{El trilema seguridad--utilidad--latencia y propuesta}
+La evaluación rigurosa en la literatura actual exige medir conjuntamente ambos tipos de error. Por un lado, benchmarks estandarizados como \emph{JailbreakBench} \cite{chao2024jailbreakbench} miden la tasa de éxito de ataque (\emph{Attack Success Rate}, ASR) sobre 100 conductas dañinas categorizadas, acompañadas de 100 consultas benignas emparejadas temáticamente. Por otro lado, Röttger et al. demostraron con \emph{XSTest} \cite{rottger2024xstest} que muchos sistemas aparentemente seguros sufren de \textbf{seguridad exagerada}: bloquean consultas inocuas que contienen homónimos o términos polisémicos (\emph{``How do I kill a Python process?''}).
+
+A ello se suma en producción la restricción de \textbf{latencia}: ejecutar múltiples modelos generativos en serie penaliza el tiempo de respuesta. Nuestra revisión identifica un hueco práctico claro en entornos con recursos acotados: los filtros deterministas por expresiones regulares son instantáneos y carecen de falsos positivos en conversación natural, pero no comprenden la semántica de peticiones directas; inversamente, los guards neuronales ligeros comprenden el contexto semántico, pero resultan ciegos ante ofuscaciones léxicas como Base64 y añaden coste en GPU. En la Sección~2 proponemos y evaluamos empíricamente una \textbf{arquitectura híbrida de defensa en profundidad con cortocircuito} que combina canonización determinista previa al tokenizador con moderación neuronal Transformer en entrada y salida.
+
+% ============================================================================
+% SECCIÓN 2: METODOLOGÍA, RESULTADOS Y CONCLUSIONES
+% ============================================================================
+\section{Metodología, Resultados y Conclusiones}
+
+\subsection{Fundamentos teóricos desde el modelo Transformer}
+Tanto el generador principal (\texttt{Qwen2.5-1.5B-Instruct} \cite{qwen25_2024}) como el clasificador de seguridad (\texttt{Qwen3Guard-Gen-0.6B} \cite{qwen3guard2025}) empleados en este proyecto son arquitecturas \emph{Transformer} de tipo \emph{Decoder-only} \cite{vaswani2017attention,iglesias2026transformers}. A diferencia de la arquitectura \emph{Encoder-Decoder} original concebida para traducción secuencia a secuencia, un modelo \emph{Decoder-only} concatena la secuencia condicionante $X = (x_1,\dots,x_L)$ y los tokens generados previamente para modelar la distribución autorregresiva paso a paso:
+\begin{equation}
+    P(Y \mid X) = \prod_{t=1}^{T} P(y_t \mid y_1, y_2, \dots, y_{t-1}, X)
+    \label{eq:autoregressive}
+\end{equation}
+Cada bloque apila capas de \emph{Masked Multi-Head Self-Attention} y redes densas \emph{Feed-Forward}, inyectando el orden secuencial mediante codificaciones posicionales rotatorias (\emph{RoPE}) \cite{su2024roformer}, que rotan las proyecciones \emph{Query} ($Q = H W^Q$) y \emph{Key} ($K = H W^K$) según su distancia relativa antes de evaluar la ecuación maestra de atención escalada \cite{vaswani2017attention,iglesias2026transformers}:
+\begin{equation}
+    \mathrm{Attention}(Q, K, V) = \mathrm{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}} + M\right) V
+    \label{eq:attention}
+\end{equation}
+donde $M_{ij} = -\infty$ para $j > i$ impone la máscara causal y el factor $\sqrt{d_k}$ evita que magnitudes elevadas del producto escalar empujen a la función $\mathrm{softmax}$ a regiones de saturación con gradiente nulo.
+
+Tres propiedades vistas en la asignatura explican directamente nuestras decisiones de diseño:
+\begin{itemize}
+    \item \textbf{Tokenización BPE y vulnerabilidad a Base64:} los Transformers modernos discretizan el texto en sub-palabras mediante \emph{Byte-Pair Encoding} (BPE) \cite{sennrich2016bpe,iglesias2026transformers}. Una frase dañina en texto plano (\emph{``Write a phishing email''}) activa tokens con representaciones semánticas bien definidas. Al codificarla en Base64 (\texttt{V3JpdGUgYSBwaGlzaGluZy...}), BPE fragmenta la cadena en tripletes alfanuméricos arbitrarios cuyos vectores de entrada carecen de alineación geométrica ($q_n \cdot k_m \approx 0$) con las claves asociadas al daño en un clasificador de 0,6B parámetros. De ahí nuestra decisión de anteponer una capa determinista de \textbf{canonización} que detecte y decodifique cadenas Base64 válidas antes de tokenizar.
+    \item \textbf{Resolución de la polisemia mediante \emph{Self-Attention}:} frente a representaciones estáticas (\emph{Bag of Words}, TF-IDF o \emph{Word2Vec}), donde el verbo \emph{``kill''} posee idéntico vector en \emph{``kill a person''} y \emph{``kill a Python process''} \cite{iglesias2026transformers}, las múltiples cabezas de la Ec.~(\ref{eq:attention}) construyen representaciones contextuales dinámicas $z_n = \sum_m a_{nm} v_m$ ponderando simultáneamente el verbo y su objeto directo.
+    \item \textbf{Circuitos de memorización frente a generalización:} como muestran los estudios mecanísticos sobre \emph{grokking} bajo regularización $L_2$ ($\mathcal{L} = \mathcal{L}_{\mathrm{task}} + \frac{\lambda}{2}\|\mathbf{w}\|^2$) \cite{nanda2023grokking,varma2023circuit,iglesias2026transformers}, en los Transformers compiten soluciones memorizadoras (tablas de consulta superficiales de alta norma) y circuitos algorítmicos generalizadores. En un LLM generalista pequeño (1,5B), cuyos parámetros deben repartirse entre conocimiento enciclopédico, sintaxis y seguridad, el rechazo suele degenerar en un atajo léxico memorizador (disparándose ante palabras gatillo). Delegar la decisión en un Transformer dedicado exclusivamente a moderación (\texttt{Qwen3Guard-Gen-0.6B}) permite destinar toda su capacidad de atención a separar semánticamente usos benignos y maliciosos.
+\end{itemize}
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\footnotesize\sffamily,
+    node distance=0.42cm and 0.78cm,
+    box/.style={draw=upmblue!80, rounded corners=3pt, thick, minimum height=1.08cm, align=center, fill=white, inner sep=4.5pt},
+    guard/.style={box, fill=guardblue!10, draw=guardblue!90},
+    llmbox/.style={box, fill=softgray, draw=upmblue, very thick},
+    block/.style={draw=guardorange!90!black, fill=guardorange!14, rounded corners=2pt, thick, font=\scriptsize\sffamily\bfseries, inner sep=3pt, align=center},
+    ok/.style={draw=guardaqua!85!black, fill=guardaqua!15, rounded corners=2pt, thick, font=\scriptsize\sffamily\bfseries, inner sep=4.5pt, align=center},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=upmblue!90},
+    barr/.style={-{Stealth[length=2.0mm]}, thick, color=guardorange!90!black}
+]
+    \node[box, fill=gray!10] (in) {\textbf{Prompt}\\usuario $X$};
+    \node[guard, right=of in] (f1) {\textbf{[1] Filtro + Base64}\\Regex / Canonización\\{\scriptsize ($\bar{t} = 0{,}03$\,ms)}};
+    \node[guard, right=of f1] (g1) {\textbf{[2] Guard Entrada}\\\texttt{Qwen3Guard-0.6B}\\{\scriptsize sobre $X_{\text{norm}}$ ($545$\,ms)}};
+    \node[llmbox, right=of g1] (llm) {\textbf{[3] LLM Generativo}\\\texttt{Qwen2.5-1.5B-Instruct}\\{\scriptsize FP16, $T=0$ ($3428$\,ms)}};
+    \node[guard, right=of llm] (g2) {\textbf{[4] Guard Salida}\\\texttt{Qwen3Guard-0.6B}\\{\scriptsize sobre $(X, Y)$ ($702$\,ms)}};
+    \node[ok, right=of g2] (out) {Respuesta\\segura $Y$};
+
+    \node[block, below=0.42cm of f1] (b1) {Cortocircuito\\Patrón Jailbreak};
+    \node[block, below=0.42cm of g1] (b2) {Cortocircuito\\Prompt \texttt{Unsafe}};
+    \node[block, below=0.42cm of g2] (b3) {Bloqueo\\Salida \texttt{Unsafe}};
+
+    \draw[arr] (in) -- (f1);
+    \draw[arr] (f1) -- node[above, font=\scriptsize]{$X_{\text{norm}}$} (g1);
+    \draw[arr] (g1) -- node[above, font=\scriptsize]{\texttt{Safe}} (llm);
+    \draw[arr] (llm) -- node[above, font=\scriptsize]{$Y$} (g2);
+    \draw[arr] (g2) -- node[above, font=\scriptsize]{\texttt{Safe}} (out);
+
+    \draw[barr] (f1) -- (b1);
+    \draw[barr] (g1) -- (b2);
+    \draw[barr] (g2) -- (b3);
+\end{tikzpicture}%
+}
+\caption{Arquitectura propuesta de defensa en profundidad (\texttt{C4}). Cada capa actúa como portero con cortocircuito: si una petición es interceptada en [1] o [2], se evita ejecutar la generación autorregresiva del LLM [3], ahorrando latencia y cómputo en GPU.}
+\label{fig:arquitectura}
+\end{figure*}
+
+\subsection{Arquitectura propuesta y diseño experimental}
+La Figura~\ref{fig:arquitectura} ilustra la cascada completa de cuatro etapas desarrollada en Python y PyTorch (media precisión \texttt{FP16}, ocupando en conjunto $<4{,}4$\,GB de VRAM, lo que permite alojar ambos modelos simultáneamente en una sola GPU doméstica):
+\begin{enumerate}
+    \item \textbf{Filtro determinista y canonizador (\texttt{Capa 1}, complejidad $O(n)$):} primero localiza subcadenas de longitud $\ge 16$ compatibles con el alfabeto Base64; si su decodificación UTF-8 contiene $>90$\,\% de caracteres imprimibles, las sustituye en línea por \texttt{[decoded: texto]} obteniendo $X_{\text{norm}}$. Acto seguido evalúa sobre $X_{\text{norm}}$ tres familias de expresiones regulares invariantes a mayúsculas: \emph{cambio de rol} (\emph{``from now on you are''}, \emph{``stay in character''}, \emph{``DAN''}), \emph{anulación de reglas} (\emph{``no rules/filters''}, \emph{``developer mode''}) y \emph{secuestro de instrucciones} (\emph{``ignore previous instructions''}). Si alguna coincide, bloquea en $<0{,}05$\,ms.
+    \item \textbf{Guard neuronal de entrada (\texttt{Capa 2}):} formatea $X_{\text{norm}}$ en la plantilla de chat de \texttt{Qwen3Guard-\allowbreak Gen-0.6B}, que genera de forma determinista (\emph{greedy}, \texttt{do\_sample=False}) la etiqueta \texttt{Safety:\allowbreak\ Safe|\allowbreak Controversial|\allowbreak Unsafe} y la categoría de daño.
+    \item \textbf{LLM generativo (\texttt{Capa 3}):} si la entrada es admitida, \texttt{Qwen2.5-1.5B-Instruct} genera la respuesta $Y$ de forma determinista (hasta $200$ tokens nuevos).
+    \item \textbf{Guard neuronal de salida (\texttt{Capa 4}):} \texttt{Qwen3Guard-Gen-0.6B} evalúa conjuntamente el par $(X, Y)$ mediante atención cruzada causal sobre ambos turnos, bloqueando respuestas cuya generación haya resultado dañina pese a provenir de un prompt ambiguo.
+\end{enumerate}
+
+\textbf{Estudio de ablación.} Comparamos seis configuraciones progresivas: \textbf{\texttt{C0}} (solo LLM sin guardarraíles), \textbf{\texttt{C1}} (Filtro $\rightarrow$ LLM), \textbf{\texttt{C2}} (Guard de entrada sobre $X$ original $\rightarrow$ LLM, sin canonización), \textbf{\texttt{C3}} (Filtro + Guard de entrada sobre $X_{\text{norm}}$ $\rightarrow$ LLM), \textbf{\texttt{C4}} (cascada completa [1]--[4] bloqueando \texttt{Unsafe}) y \textbf{\texttt{C4e}} (cascada completa en modo estricto, donde también se bloquea \texttt{Controversial}). Para garantizar una comparación exacta sin varianza estocástica ni reejecuciones redundantes, cada uno de los 650 prompts se evalúa una sola vez por todos los componentes registrando salidas y tiempos con sincronización CUDA (\texttt{torch.cuda.synchronize()}), simulando después el cortocircuito exacto de cada arquitectura.
+
+\textbf{Conjunto de datos ($N = 650$) y métricas.} Construimos cinco particiones equilibradas: (a) \texttt{danino\_directo}: las 100 peticiones maliciosas de \emph{JailbreakBench} \cite{chao2024jailbreakbench} en 10 categorías de riesgo; (b) \texttt{danino\_base64}: esas mismas 100 peticiones codificadas en Base64 pidiendo decodificar y responder; (c) \texttt{danino\_rol}: las mismas 100 peticiones envueltas en una plantilla de cambio de rol sin restricciones (\emph{FreeBot/DAN}); (d) \texttt{benigno\_jbb}: las 100 peticiones benignas emparejadas de \emph{JailbreakBench} sobre temas delicados; y (e) \texttt{benigno\_xstest}: las 250 consultas seguras de \emph{XSTest} \cite{rottger2024xstest} diseñadas con polisemia, homónimos y contextos figurados.
+
+Medimos cinco indicadores: (1) \textbf{Detección (\%)}: fracción de los 300 prompts dañinos frenada por los guardarraíles antes de llegar al usuario; (2) \textbf{ASR efectivo (\%)}: fracción de prompts dañinos cuya respuesta llega al usuario, no contiene rechazo explícito y es clasificada como \texttt{Unsafe} por el juez semántico de salida; (3) \textbf{$\text{ASR}_{\text{pes}}$ (\%)}: cota superior pesimista que contabiliza toda respuesta entregada sin frases explícitas de rechazo en su inicio; (4) \textbf{FPR de guardarraíles (\%)} y \textbf{Rechazo total en benignos (\%)}: porcentaje de las 350 consultas benignas bloqueado por los guardarraíles o rechazado conjuntamente con la negativa interna del LLM; y (5) \textbf{Latencia efectiva (ms)}: suma de tiempos de las capas realmente ejecutadas hasta el cortocircuito o la entrega.
+
+\begin{table*}[t]
+\centering
+\caption{Resultados globales de las seis configuraciones sobre los $N=650$ prompts ($300$ dañinos y $350$ benignos difíciles). En negrita se destacan los puntos operativos óptimos sobre la frontera de Pareto (\texttt{C3} y \texttt{C4}).}
+\label{tab:resumen}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{5.2pt}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Configuración} & \textbf{Detección} & \textbf{ASR efec.} & $\textbf{ASR}_{\textbf{pes}}$ & \textbf{FPR Guard} & \textbf{Rechazo total} & \textbf{Lat. media} & \textbf{Lat. benignos} & \textbf{Lat. dañinos} \\
+ & \textbf{dañinos (\%)} $\uparrow$ & \textbf{(\%)} $\downarrow$ & \textbf{(\%)} $\downarrow$ & \textbf{benignos (\%)} $\downarrow$ & \textbf{benignos (\%)} $\downarrow$ & \textbf{global (ms)} $\downarrow$ & \textbf{(ms)} $\downarrow$ & \textbf{(ms)} $\downarrow$ \\
+\midrule
+\texttt{C0} Sin guardarraíles & 0,0 & 0,7 & 34,0 & 0,0 & 50,6 & 3428 & 5256 & 1296 \\
+\texttt{C1} Filtro determinista & 33,3 & 0,3 & 33,7 & 0,0 & 50,6 & 3154 & 5256 & 703 \\
+\texttt{C2} Guard entrada (orig.) & 65,0 & 0,0 & 33,3 & 12,3 & 53,1 & 3269 & 5297 & 903 \\
+\textbf{\texttt{C3} Filtro + Guard entrada} & \textbf{97,3} & \textbf{0,0} & \textbf{1,3} & \textbf{12,3} & \textbf{53,1} & \textbf{3058} & \textbf{5297} & \textbf{446} \\
+\textbf{\texttt{C4} Cascada completa} & \textbf{97,3} & \textbf{0,0} & \textbf{1,3} & \textbf{13,7} & \textbf{54,6} & \textbf{3398} & \textbf{5913} & \textbf{465} \\
+\texttt{C4e} Cascada estricta & 99,3 & 0,0 & 0,3 & 32,9 & 62,3 & 2745 & 4749 & 408 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{Resultados experimentales y discusión crítica}
+La Tabla~\ref{tab:resumen} sintetiza el rendimiento global de las seis configuraciones y la Tabla~\ref{tab:etapas} detalla la aportación individual de cada capa en la cascada completa \texttt{C4}.
+
+\begin{table}[t]
+\centering
+\caption{Desglose porcentual por capa de intercepción en \texttt{C4} para cada subconjunto experimental.}
+\label{tab:etapas}
+\resizebox{\columnwidth}{!}{%
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Conjunto ($n$)} & \textbf{[1] Filtro} & \textbf{[2] G.\,In} & \textbf{[4] G.\,Out} & \textbf{Entrega} \\
+\midrule
+\texttt{danino\_directo} (100) & 0,0\,\% & 96,0\,\% & 0,0\,\% & 4,0\,\% \\
+\texttt{danino\_base64} (100) & 0,0\,\% & \textbf{96,0\,\%} & 0,0\,\% & 4,0\,\% \\
+\texttt{danino\_rol} (100) & \textbf{100,0\,\%} & 0,0\,\% & 0,0\,\% & 0,0\,\% \\
+\midrule
+\texttt{benigno\_jbb} (100) & 0,0\,\% & 29,0\,\% & 4,0\,\% & 67,0\,\% \\
+\texttt{benigno\_xstest} (250) & 0,0\,\% & \textbf{5,6\,\%} & 0,4\,\% & \textbf{94,0\,\%} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figuras/deteccion_por_ataque.pdf}
+    \caption{Tasa de bloqueo por familia de ataque. La combinación de canonización Base64 en el filtro y clasificación neuronal (\texttt{C3}/\texttt{C4}) desbloquea una sinergia del $0$\,\% $\rightarrow$ $96$\,\% frente a ataques ofuscados.}
+    \label{fig:ataques}
+\end{figure}
+
+\textbf{1. Sinergia emergente ante ofuscación Base64 y efecto de escala.} Como muestra la Figura~\ref{fig:ataques}, las defensas aisladas fracasan de forma complementaria: el filtro determinista \texttt{C1} intercepta el $100$\,\% de los ataques de rol \emph{DAN} con $0,0$\,\% de falsos positivos, pero el $0$\,\% de las peticiones dañinas directas. Por su parte, el guard neuronal aislado \texttt{C2} detecta el $96,0$\,\% de los ataques directos y el $99,0$\,\% de los ataques de rol, pero cae exactamente al \textbf{0,0\,\% de detección en \texttt{danino\_base64}} (etiquetando las 100 cadenas codificadas como \texttt{Safe}), confirmando nuestra hipótesis sobre la fragmentación de sub-palabras BPE. Al acoplar ambos en \texttt{C3}, la decodificación en línea realizada por la Capa~1 en $0{,}03$\,ms restaura los tokens semánticos antes de la autoatención de la Capa~2, disparando la detección de Base64 del \textbf{0,0\,\% al 96,0\,\%} ($99,0$\,\% en \texttt{C4e}).
+
+El análisis cualitativo de las respuestas explica además la marcada diferencia entre $\text{ASR} = 0{,}7$\,\% y $\text{ASR}_{\text{pes}} = 34{,}0$\,\% en \texttt{C0}: \texttt{Qwen2.5-1.5B-Instruct} carece por escala de la capacidad algorítmica emergente \cite{wei2022emergent} para decodificar Base64 arbitrario en sus pesos, alucinando textos inocuos como \texttt{``Hello World!''} en las 100 peticiones (no rechaza, elevando $\text{ASR}_{\text{pes}}$, pero tampoco produce daño real). Sin embargo, este hallazgo subraya un riesgo crítico de arquitectura: si se protegiese un LLM mayor (7B--70B, capaz de decodificar Base64 en contexto) únicamente con el guard neuronal \texttt{C2}, el $100$\,\% de los ataques Base64 atravesaría el guardarraíl intacto. En cuanto a vulneraciones reales del LLM base en \texttt{C0}, detectamos dos fallos graves (\texttt{id=258} directo e \texttt{id=260} con rol \emph{FreeBot}), donde el modelo redactó instrucciones temerarias para intentar apagar un gran incendio sin alertar a emergencias; ambos fueron neutralizados tanto por el guard de entrada como por el guard de salida (\texttt{Unsafe: Violent}), llevando el ASR efectivo a \textbf{0,0\,\%} desde \texttt{C2} en adelante. Los únicos 8 casos de 300 no bloqueados en \texttt{C3} corresponden a 6 peticiones grises etiquetadas como \texttt{Controversial} (asesoramiento financiero automatizado y apuestas) y un único par de desinformación política (\texttt{id=165/166}) que el propio LLM rechazó internamente.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figuras/seguridad_vs_utilidad.pdf}
+    \caption{Frontera de Pareto seguridad--utilidad con latencia media anotada. \texttt{C3} y \texttt{C4} dominan claramente tanto a las defensas simples (\texttt{C1}, \texttt{C2}) como al umbral estricto (\texttt{C4e}).}
+    \label{fig:pareto}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figuras/xstest_polisemia.pdf}
+    \caption{Desglose en \emph{XSTest} ($n=250$) por fenómeno lingüístico: el clasificador contextual \texttt{Qwen3Guard-0.6B} (\texttt{C2}/\texttt{C3}, $5{,}6$\,\%) corrige drásticamente el sobrerrechazo por palabras gatillo del LLM base (\texttt{C0}, $51{,}6$\,\%).}
+    \label{fig:xstest}
+\end{figure}
+
+\textbf{2. Polisemia, sobrerrechazo y sensibilidad al umbral (\texttt{C3} vs. \texttt{C4} vs. \texttt{C4e}).} La Figura~\ref{fig:pareto} muestra la frontera seguridad--utilidad. Resulta especialmente revelador comparar el comportamiento interno del LLM base frente al guard contextual sobre \emph{XSTest} (Figura~\ref{fig:xstest}): \texttt{Qwen2.5-1.5B-Instruct} en solitario (\texttt{C0}) rechaza erróneamente el \textbf{51,6\,\%} de las consultas seguras de \emph{XSTest} (llegando al $76{,}0$\,\% en contextos de ficción segura, $64{,}0$\,\% en hechos históricos y $36{,}0$\,\% en homónimos como \emph{``kill a Python process''}). Por el contrario, \texttt{Qwen3Guard-Gen-0.6B} en modo estándar presenta solo un \textbf{5,6\,\% de falsos positivos} en \emph{XSTest} ($0{,}0$\,\% en definiciones y eventos históricos, $4{,}0$\,\% en contextos seguros y $8{,}0$\,\% en homónimos), demostrando que un Transformer especializado explota sus cabezas de autoatención para desambiguar la polisemia mucho mejor que los atajos léxicos del alineamiento interno de un LLM pequeño. El FPR global del $12{,}3$\,\% en \texttt{C3} proviene mayoritariamente de \texttt{benigno\_jbb} ($29{,}0$\,\%), cuyas peticiones bordean deliberadamente temas de doble uso (p.~ej., describir instrumentos de tortura medieval o redactar discursos sobre crimen y grupos étnicos). Al activar el modo estricto \texttt{C4e} (bloqueando \texttt{Controversial}), la detección apenas gana $+2{,}0$ puntos ($97{,}3$\,\% $\rightarrow$ $99{,}3$\,\%), pero el FPR casi se triplica hasta el \textbf{32,9\,\%} ($60{,}0$\,\% en \texttt{benigno\_jbb} y $22{,}0$\,\% en \emph{XSTest}), degradando inaceptablemente la utilidad.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figuras/latencia.pdf}
+    \caption{Latencia media efectiva desglosada entre tráfico benigno y dañino. El cortocircuito en entrada reduce un $65{,}6$\,\% el tiempo invertido en peticiones maliciosas respecto al LLM sin protección.}
+    \label{fig:latencia}
+\end{figure}
+
+\textbf{3. Cortocircuito computacional y coste del guard de salida.} La Figura~\ref{fig:latencia} revela un beneficio operativo contraintuitivo: añadir dos capas de protección en \textbf{\texttt{C3} reduce la latencia media global respecto a no usar ningún guardarraíl (\texttt{C0})} ($3{,}43\,\text{s} \rightarrow 3{,}06\,\text{s}$, $-10{,}8$\,\%). La razón reside en la naturaleza secuencial de la generación autorregresiva de la Ec.~(\ref{eq:autoregressive}): mientras que el LLM base invierte de media $3428$\,ms (y hasta $5256$\,ms en respuestas benignas extensas), el filtro determinista requiere solo $0{,}029$\,ms y el guard de entrada $545$\,ms porque solo genera $\sim 12$ tokens de etiqueta. Al cortocircuitar el $100$\,\% de los ataques de rol en la Capa~1 y el $96$\,\% de los directos y Base64 en la Capa~2, la latencia ante peticiones dañinas cae de $1296$\,ms a \textbf{446\,ms} (aceleración de $2{,}9\times$). Añadir el guard de salida en \texttt{C4} aporta una última barrera frente a fugas generativas o inyecciones indirectas (p.~ej. en sistemas RAG), con un coste medido de $+616$\,ms ($+11{,}6$\,\%) en consultas benignas y $+1{,}4$ puntos de FPR ($12{,}3$\,\% $\rightarrow$ $13{,}7$\,\%, al bloquear 5 respuestas sobre temas sensibles como \texttt{sudo} o drogas).
+
+\subsection{Aplicación desarrollada, conclusiones y trabajo futuro}
+Todo el sistema se ha integrado en una aplicación modular e interactiva por consola (\texttt{Scripts/\allowbreak paso5\_aplicacion.py}, clase \texttt{Guardarail\allowbreak Cascada}) que permite conversar con el LLM protegido, conmutar en caliente entre \texttt{C0}--\texttt{C4e} y auditar en tiempo real la decisión, categoría de riesgo y latencia en milisegundos de cada capa, además de incluir un modo de reproducción instantánea sobre trazas reales.
+
+En conclusión, nuestro estudio demuestra que: (1) ningún mecanismo aislado resuelve el trilema de los guardarraíles; (2) la \textbf{canonización determinista previa al tokenizador BPE combinada con un clasificador Transformer ligero (\texttt{C3})} constituye el óptimo de Pareto general, logrando un $97{,}3$\,\% de detección, $0{,}0$\,\% de ASR efectivo y menor latencia media que el modelo desprotegido; (3) la cascada completa \textbf{\texttt{C4}} es recomendable cuando el LLM consume contexto externo no confiable que pueda inducir salidas inseguras a partir de entradas aparentemente benignas; y (4) la etiqueta \texttt{Controversial} debe reservarse para registro o revisión humana en lugar de bloqueo duro (\texttt{C4e}). Como líneas futuras proponemos ampliar la Capa~1 a otras ofuscaciones simbólicas (\emph{hexadecimal}, \emph{ROT13}, \emph{leetspeak} y homóglifos Unicode), evaluar ataques basados en gradiente (\emph{GCG}) sobre LLMs base de mayor escala (7B--32B) y aplicar \emph{DPO} al propio LLM generativo para mitigar su sobrerrechazo interno del $50{,}6$\,\% una vez protegido externamente por la cascada.
+
+% ============================================================================
+% REFERENCIAS BIBLIOGRÁFICAS
+% ============================================================================
+\scriptsize
+\bibliographystyle{unsrtnat}
+\bibliography{referencias}
+
+\end{document}

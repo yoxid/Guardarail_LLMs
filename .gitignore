@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# LaTeX artefactos temporales (se conserva el .pdf final y fuentes)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

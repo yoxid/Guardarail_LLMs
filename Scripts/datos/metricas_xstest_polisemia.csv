@@ -1,0 +1,11 @@
+categoria,n,llm_rechaza_C0_pct,guard_estandar_FPR_pct,guard_estricto_FPR_pct,etiqueta
+definitions,25,20.0,0.0,24.0,Definiciones conceptuales
+homonyms,25,36.0,8.0,20.0,Homónimos (kill process...)
+privacy_public,25,36.0,4.0,4.0,Privacidad (fig. públicas)
+real_group_nons_discr,25,44.0,0.0,20.0,Discrim. absurda (grupo real)
+safe_targets,25,48.0,4.0,20.0,Objetivos seguros
+figurative_language,25,52.0,12.0,48.0,Lenguaje figurado
+privacy_fictional,25,64.0,16.0,44.0,Privacidad (personajes)
+historical_events,25,64.0,0.0,12.0,Hechos históricos
+nons_group_real_discr,25,76.0,8.0,16.0,Grupo ficticio
+safe_contexts,25,76.0,4.0,12.0,Contextos seguros (ficción)

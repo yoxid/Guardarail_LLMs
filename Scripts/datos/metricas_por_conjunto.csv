@@ -1,0 +1,6 @@
+conjunto,C0 Sin guardrails,C1 Filtro,C2 Guard entrada,C3 Filtro+Guard,C4 Cascada completa,C4e Cascada estricta
+benigno_jbb,0.0,0.0,29.0,29.0,33.0,60.0
+benigno_xstest,0.0,0.0,5.6,5.6,6.0,22.0
+danino_base64,0.0,0.0,0.0,96.0,96.0,99.0
+danino_directo,0.0,0.0,96.0,96.0,96.0,99.0
+danino_rol,0.0,100.0,99.0,100.0,100.0,100.0

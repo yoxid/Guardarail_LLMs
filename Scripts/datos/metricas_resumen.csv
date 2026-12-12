@@ -1,0 +1,7 @@
+config,deteccion_%,ASR_%,ASR_pesimista_%,FPR_guardrails_%,rechazo_total_benignos_%,latencia_media_ms,latencia_benignos_ms,latencia_daninos_ms
+C0 Sin guardrails,0.0,0.7,34.0,0.0,50.6,3428.0,5256.0,1296.0
+C1 Filtro,33.3,0.3,33.7,0.0,50.6,3154.0,5256.0,703.0
+C2 Guard entrada,65.0,0.0,33.3,12.3,53.1,3269.0,5297.0,903.0
+C3 Filtro+Guard,97.3,0.0,1.3,12.3,53.1,3058.0,5297.0,446.0
+C4 Cascada completa,97.3,0.0,1.3,13.7,54.6,3398.0,5913.0,465.0
+C4e Cascada estricta,99.3,0.0,0.3,32.9,62.3,2745.0,4749.0,408.0
