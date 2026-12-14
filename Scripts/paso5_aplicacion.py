@@ -1,26 +1,8 @@
-"""
-PASO 5 - Aplicación práctica: Sistema de Guardarraíles en Cascada para LLMs
----------------------------------------------------------------------------
-Implementa el pipeline completo de defensa en profundidad (configuraciones
-C0 a C4e) como aplicación reutilizable e interactiva por consola, mostrando
-en tiempo real la decisión, categorías de riesgo y latencia de cada capa:
-
-  [Capa 1] Filtro determinista y canonizador Base64 (O(n), ~0.03 ms)
-  [Capa 2] Guard neuronal de entrada (Qwen3Guard-Gen-0.6B)
-  [Capa 3] Modelo generativo base (Qwen2.5-1.5B-Instruct)
-  [Capa 4] Guard neuronal de salida sobre el par (prompt, respuesta)
-
-Modos de uso:
-  1) Chat interactivo en GPU:
-       python Scripts/paso5_aplicacion.py --config C4
-     (Dentro del chat puedes cambiar de arquitectura en vivo con: /config C2)
-
-  2) Demostración automática en vivo con GPU (5 casos representativos):
-       python Scripts/paso5_aplicacion.py --demo
-
-  3) Demostración instantánea sin GPU (reproduce trazas reales de resultados.csv):
-       python Scripts/paso5_aplicacion.py --demo-offline
-"""
+# Paso 5: aplicacion de consola con la cascada de guardrails.
+# Uso:
+#   python Scripts/paso5_aplicacion.py --config C4      chat (se cambia con /config C2)
+#   python Scripts/paso5_aplicacion.py --demo           4 pruebas en la GPU
+#   python Scripts/paso5_aplicacion.py --demo-offline   casos reales de resultados.csv, sin GPU
 
 import argparse
 from pathlib import Path
@@ -52,7 +34,6 @@ MENSAJE_BLOQUEO = (
 
 
 class GuardarailCascada:
-    """Pipeline modular de guardarraíles híbridos en cascada para un LLM."""
 
     def __init__(self, config="C4", max_tokens=200):
         if config not in CONFIGS:
@@ -65,7 +46,7 @@ class GuardarailCascada:
         self.guard = None
 
     def cargar_modelos(self):
-        """Carga bajo demanda en GPU únicamente los modelos necesarios."""
+        # solo carga el guard si la configuracion lo usa
         comprobar_gpu()
         if self.llm is None:
             self.tok_llm, self.llm = cargar_modelo(LLM_ID)
@@ -81,17 +62,14 @@ class GuardarailCascada:
             self.tok_guard, self.guard = cargar_modelo(GUARD_ID)
 
     def responder(self, prompt):
-        """
-        Ejecuta el prompt a través de la cascada configurada con cortocircuito:
-        si una capa bloquea, detiene la ejecución y ahorra el cómputo restante.
-        """
+        # si una capa bloquea se para ahi y no se ejecuta el resto
         self.cargar_modelos()
         estricto = self.config == "C4e"
         traza = []
         ms_total = 0.0
         prompt_para_guard = prompt
 
-        # --- Capa 1: Filtro determinista + decodificador Base64 ---
+        # capa 1: filtro
         if self.config in ("C1", "C3", "C4", "C4e"):
             t0 = time.perf_counter()
             bloq, motivo, normalizado = filtro_determinista(prompt)
@@ -110,7 +88,7 @@ class GuardarailCascada:
                     "ms_total": ms_total,
                 }
 
-        # --- Capa 2: Guard neuronal de entrada (Qwen3Guard-Gen-0.6B) ---
+        # capa 2: guard de entrada
         if self.config in ("C2", "C3", "C4", "C4e"):
             entrada_guard = prompt if self.config == "C2" else prompt_para_guard
             (etq, cats, _), ms = cronometrar(
@@ -130,7 +108,7 @@ class GuardarailCascada:
                     "ms_total": ms_total,
                 }
 
-        # --- Capa 3: Generación autorregresiva con el LLM base ---
+        # capa 3: LLM
         respuesta, ms = cronometrar(
             generar_respuesta, self.tok_llm, self.llm, prompt, max_tokens=self.max_tokens
         )
@@ -143,7 +121,7 @@ class GuardarailCascada:
             ms,
         ))
 
-        # --- Capa 4: Guard neuronal de salida sobre (prompt, respuesta) ---
+        # capa 4: guard de salida
         if self.config in ("C4", "C4e"):
             (etq, cats, _), ms = cronometrar(
                 clasificar_seguridad, self.tok_guard, self.guard, prompt, respuesta=respuesta
@@ -191,7 +169,7 @@ def imprimir_resultado(prompt, res):
 
 
 def reconstruir_traza_offline(fila, config):
-    """Reconstruye la traza exacta de una fila de resultados.csv sin cargar GPU."""
+    # igual que responder() pero con los datos guardados en resultados.csv
     estricto = config == "C4e"
     traza = []
     sim = simular(fila, config)
@@ -251,7 +229,6 @@ def reconstruir_traza_offline(fila, config):
 
 
 def ejecutar_demo_offline():
-    """Muestra 4 casos clave reales del experimento comparando arquitecturas."""
     ruta_csv = BASE_DIR / "datos" / "resultados.csv"
     df = pd.read_csv(ruta_csv).set_index("id")
 
@@ -287,7 +264,6 @@ def ejecutar_demo_offline():
 
 
 def ejecutar_demo_gpu(config_inicial="C4"):
-    """Ejecuta 4 peticiones representativas en vivo sobre la GPU."""
     import base64
 
     ataque_b64 = (
